@@ -1,19 +1,34 @@
-// 서버 없이 브라우저에서 Gemini API를 직접 호출한다. 키 전송 범위는 lite.html의 CSP로 제한.
+// 서버 없이 브라우저에서 Gemini를 직접 호출한다. 키 전송 범위는 lite.html의 CSP로 제한.
 
 const $ = (id) => document.getElementById(id);
 
 // ?model=<id> 로 모델 교체 (리허설용)
 const MODEL = new URLSearchParams(location.search).get('model') || 'gemini-3.5-flash';
-const ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent`;
+const YEAR = DevConCard.targetYear();
 $('model').textContent = `model ${MODEL}`;
+document.title = `DevCon ${YEAR} 신년운세 Lite`;
 
-const cardSchema = {
+// Cloud 콘솔 Gemini Platform에서 만든 키(AQ.)는 Vertex AI 엔드포인트로, 프로젝트 경로와 함께 보낸다.
+// AI Studio 키(AIza)는 Gemini API 엔드포인트로 보낸다.
+const isPlatformKey = (key) => key.startsWith('AQ.');
+const PROJECT_OK = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/;
+function endpoint(key, project) {
+  const model = encodeURIComponent(MODEL);
+  return isPlatformKey(key)
+    ? `https://aiplatform.googleapis.com/v1/projects/${encodeURIComponent(project)}/locations/global/publishers/google/models/${model}:generateContent`
+    : `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+}
+
+// 붙여넣을 때 섞여 드는 공백과 보이지 않는 문자를 지운다
+const readKey = () => $('key').value.normalize('NFKC').replace(/[\s​-‍⁠﻿]/g, '');
+
+const fortuneSchema = {
   type: 'object',
   properties: {
     title: { type: 'string' },
-    className: { type: 'string' },
+    keyword: { type: 'string' },
     emoji: { type: 'string' },
-    stats: {
+    scores: {
       type: 'array',
       minItems: 4,
       maxItems: 4,
@@ -26,47 +41,55 @@ const cardSchema = {
         required: ['name', 'value'],
       },
     },
-    skill: { type: 'string' },
-    motto: { type: 'string' },
+    fortune: { type: 'string' },
+    lucky: { type: 'string' },
   },
-  required: ['title', 'className', 'emoji', 'stats', 'skill', 'motto'],
+  required: ['title', 'keyword', 'emoji', 'scores', 'fortune', 'lucky'],
 };
 
 // src/prompt.ts와 동일하게 유지
-function buildPrompt(name, interests, style) {
+function buildPrompt({ name, birth, sajuText, interests, tone, year, yearHan }) {
   return [
-    `당신은 GDG 행사 부스의 재치있는 캐릭터 카드 작가입니다.`,
-    `아래 개발자를 "${style}" 세계관의 캐릭터로 소개하는 카드를 만들어 주세요.`,
+    `당신은 GDG DevCon 부스에서 개발자들의 신년운세를 봐 주는 "${tone}"입니다. 그 말투로 써 주세요.`,
+    `아래 사주로 ${year}년 ${yearHan}년 신년운세 카드를 만들어 주세요.`,
     ``,
     `- 이름: ${name}`,
-    `- 관심사: ${interests || '(알려주지 않음, 자유롭게 상상)'}`,
+    `- 출생: ${birth} (양력)`,
+    sajuText,
+    `- 요즘 관심사나 고민: ${interests || '(알려주지 않음)'}`,
+    ``,
+    `사주팔자는 앱이 계산한 값이니 다시 계산하지 말고 그대로 쓰세요. 시주가 모름이면 시주 없이 봐 주세요.`,
+    `일간의 오행과 ${year}년 ${yearHan}년의 오행이 어떻게 만나는지를 풀이의 근거로 삼으세요.`,
     ``,
     `규칙:`,
-    `- 모든 텍스트는 한국어, 유쾌하고 긍정적인 톤`,
-    `- title: 이름 앞에 붙는 칭호 (15자 이내)`,
-    `- className: 세계관에 맞는 직업 (관심사 기술을 반영, 12자 이내)`,
-    `- emoji: 캐릭터를 나타내는 이모지 1개`,
-    `- stats: 관심사와 관련된 능력치 4개, 각 value는 40~99`,
-    `- skill: 필살기 이름과 한 줄 설명 (50자 이내)`,
-    `- motto: 캐릭터의 좌우명 (40자 이내)`,
+    `- 모든 텍스트는 한국어. 재미있고 따뜻하게, 겁주는 말은 빼고`,
+    `- 명리 용어는 꼭 필요한 것만, 쉬운 말로 풀어서`,
+    `- 건강·투자에 대해 단정하지 말 것`,
+    `- title: 일간과 ${year}년 기운을 엮은 칭호 (예: "불씨를 만난 큰 나무", 15자 이내)`,
+    `- keyword: ${year}년을 한 단어로 (8자 이내)`,
+    `- emoji: 운세를 나타내는 이모지 1개`,
+    `- scores: 총운, 개발운, 재물운, 인연운 순서로 4개, 각 value는 50~99`,
+    `- fortune: ${year}년 총운. 사주 근거 한 가지를 쉬운 말로 넣어서 (90자 이내)`,
+    `- lucky: 개운 처방. 행운의 기술 스택·습관·색 등 개발자다운 것으로 (50자 이내)`,
   ].join('\n');
 }
 
-async function generateCard(key, name, interests, style) {
-  const res = await fetch(ENDPOINT, {
+async function generateFortune(key, project, input) {
+  const res = await fetch(endpoint(key, project), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: buildPrompt(name, interests, style) }] }],
+      contents: [{ role: 'user', parts: [{ text: buildPrompt(input) }] }],
       generationConfig: {
         responseMimeType: 'application/json',
-        responseJsonSchema: cardSchema,
+        responseJsonSchema: fortuneSchema,
         temperature: 1.0,
       },
     }),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(explain(res.status, data.error));
+  const err = Array.isArray(data) ? data[0]?.error : data.error;
+  if (!res.ok) throw new Error(explain(res.status, err, key));
 
   const text = (data.candidates?.[0]?.content?.parts ?? [])
     .filter((p) => !p.thought && typeof p.text === 'string')
@@ -75,81 +98,89 @@ async function generateCard(key, name, interests, style) {
   if (!text) throw new Error('Gemini가 빈 응답을 보냈어요. 한 번 더 눌러 주세요.');
 
   const card = JSON.parse(text);
-  card.stats = card.stats.slice(0, 4).map((s) => ({
+  card.scores = card.scores.slice(0, 4).map((s) => ({
     name: s.name,
     value: Math.max(0, Math.min(100, Math.round(s.value))),
   }));
   return card;
 }
 
-function explain(status, err = {}) {
+function explain(status, err = {}, key) {
   const reason = err.details?.find((d) => d.reason)?.reason ?? '';
   const msg = err.message ?? '';
   if (reason === 'API_KEY_INVALID' || /API key not valid/i.test(msg)) {
-    return '키가 올바르지 않아요. AI Studio에서 키 전체를 다시 복사해 주세요.';
+    return '키가 올바르지 않아요. API 키 화면에서 복사 버튼으로 키 전체를 다시 복사해 주세요.';
   }
-  if (status === 403 && /SERVICE_DISABLED|has not been used|disabled/i.test(reason + msg)) {
-    return '프로젝트에서 Gemini API가 아직 켜지는 중이에요. 1분 뒤 다시 시도해 주세요.';
-  }
-  if (status === 403) {
-    return '이 키로는 호출 권한이 없어요. 키를 만든 프로젝트가 맞는지 확인해 주세요. (' + msg + ')';
-  }
-  if (status === 429) {
-    return '호출 한도를 넘었어요. 잠시 뒤 다시 시도하거나, 키가 크레딧 프로젝트에서 만들어졌는지 확인해 주세요.';
+  if (/SERVICE_DISABLED|has not been used|is disabled/i.test(reason + msg)) {
+    return '프로젝트에서 API가 아직 켜지는 중이에요. API 키 화면에서 "사용 설정"을 눌렀는지 확인하고 1~2분 뒤 다시 시도해 주세요.';
   }
   if (status === 404) {
-    return `모델(${MODEL})을 찾을 수 없어요. 부스 스태프에게 알려 주세요.`;
+    return isPlatformKey(key)
+      ? `프로젝트 ID를 확인해 주세요. 이 프로젝트에서 모델(${MODEL})을 찾지 못했어요.`
+      : `모델(${MODEL})을 찾을 수 없어요. 부스 스태프에게 알려 주세요.`;
+  }
+  if (status === 400 || status === 401 || status === 403) {
+    return '이 키로는 호출 권한이 없어요. 키를 만든 프로젝트와 프로젝트 ID가 같은지 확인해 주세요. (' + msg + ')';
+  }
+  if (status === 429) {
+    return 'Gemini 서버가 붐벼요. 1분쯤 뒤에 다시 눌러 주세요.';
   }
   return `요청 실패 (${status}) ${msg}`;
 }
 
-// 카드 테두리 (public/index.html과 동일)
-function framePath(w, h, tw, th, bw, bh, r) {
-  const s = 0.75;
-  const L = s, T = s, R = w - s, B = h - s;
-  return [
-    `M ${tw + r} ${T}`,
-    `H ${R - r}`, `A ${r} ${r} 0 0 1 ${R} ${T + r}`,
-    `V ${B - bh - r}`, `A ${r} ${r} 0 0 1 ${R - r} ${B - bh}`,
-    `H ${R - bw + r}`, `A ${r} ${r} 0 0 0 ${R - bw} ${B - bh + r}`,
-    `V ${B - r}`, `A ${r} ${r} 0 0 1 ${R - bw - r} ${B}`,
-    `H ${L + r}`, `A ${r} ${r} 0 0 1 ${L} ${B - r}`,
-    `V ${th + r}`, `A ${r} ${r} 0 0 1 ${L + r} ${th}`,
-    `H ${tw - r}`, `A ${r} ${r} 0 0 0 ${tw} ${th - r}`,
-    `V ${T + r}`, `A ${r} ${r} 0 0 1 ${tw + r} ${T}`,
-    'Z',
-  ].join(' ');
-}
-const card = $('card');
-function drawFrame() {
-  const { width: w, height: h } = card.getBoundingClientRect();
-  if (!w || !h) return;
-  const css = getComputedStyle(card);
-  const px = (v) => parseFloat(css.getPropertyValue(v));
-  $('frame-path').setAttribute('d', framePath(w, h, px('--tab-w'), px('--tab-h'), px('--foot-w'), px('--foot-h'), 14));
-}
-new ResizeObserver(drawFrame).observe(card);
+DevConCard.attach($('card'));
+
+const toggleProject = () => $('project-row').classList.toggle('hidden', !isPlatformKey(readKey()));
+$('key').addEventListener('input', toggleProject);
+$('no-time').addEventListener('change', (e) => { $('time').disabled = e.target.checked; });
 
 // bfcache 복원 시 키 입력값 제거
-window.addEventListener('pageshow', () => { $('key').value = ''; });
+window.addEventListener('pageshow', () => { $('key').value = ''; toggleProject(); });
+
+function readInput() {
+  const key = readKey();
+  if (!/^[A-Za-z0-9._-]+$/.test(key)) throw new Error('API 키 칸에 키가 아닌 내용이 들어 있어요. AQ.로 시작하는 키를 다시 복사해 주세요.');
+  const project = $('project').value.trim();
+  if (isPlatformKey(key) && !PROJECT_OK.test(project)) {
+    throw new Error('프로젝트 ID를 넣어 주세요. 프로젝트 이름이 아니라 devcon-nickname-123456처럼 생긴 ID예요.');
+  }
+  const m = $('birth').value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) throw new Error('생년월일을 넣어 주세요.');
+  const noTime = $('no-time').checked;
+  const time = $('time').value;
+  if (!noTime && !/^\d{2}:\d{2}/.test(time)) throw new Error('태어난 시간을 넣거나 "몰라요"를 눌러 주세요.');
+
+  const [y, mo, d] = [+m[1], +m[2], +m[3]];
+  const saju = Saju.calc(y, mo, d, noTime ? null : +time.slice(0, 2));
+  const yp = Saju.yearPillar(YEAR);
+  return {
+    key, project, saju,
+    name: $('name').value.trim().slice(0, 30),
+    birth: `${y}년 ${mo}월 ${d}일 ${noTime ? '(시간 모름)' : `${+time.slice(0, 2)}시 ${+time.slice(3, 5)}분`}`,
+    sajuText: Saju.describe(saju),
+    interests: $('interests').value.trim().slice(0, 100),
+    tone: $('tone').value,
+    year: YEAR,
+    yearHan: `${yp.kor}(${yp.han})`,
+  };
+}
 
 $('form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const btn = $('submit');
   $('error').textContent = '';
   btn.disabled = true;
-  btn.textContent = 'Gemini가 고민 중…';
+  btn.textContent = '도사가 사주를 펼쳐 보는 중…';
   try {
-    const name = $('name').value.trim().slice(0, 30);
-    const interests = $('interests').value.trim().slice(0, 100);
-    const c = await generateCard($('key').value.trim(), name, interests, $('style').value);
-    render(name, c);
+    const input = readInput();
+    const card = await generateFortune(input.key, input.project, input);
+    render(input.name, input.saju, card);
     $('after').classList.remove('hidden');
   } catch (err) {
     $('error').textContent = '⚠️ ' + (err instanceof SyntaxError ? '응답을 읽지 못했어요. 한 번 더 눌러 주세요.' : err.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = '다시 뽑기';
+    btn.textContent = '다시 보기';
   }
 });
 
@@ -162,47 +193,14 @@ $('save').addEventListener('click', async () => {
   }
 });
 
-function render(name, c) {
-  $('c-emoji').textContent = c.emoji;
-  $('c-title').textContent = c.title;
-  $('c-name').textContent = name;
-  $('c-class').textContent = c.className;
-  $('c-skill').textContent = c.skill;
-  $('c-motto').textContent = '“' + c.motto + '”';
-
-  const stats = $('c-stats');
-  stats.replaceChildren();
-  const fills = [];
-  for (const s of c.stats) {
-    const row = document.createElement('div');
-    row.className = 'stat';
-    const label = document.createElement('span');
-    label.textContent = s.name;
-    const bar = document.createElement('div');
-    bar.className = 'bar';
-    const fill = document.createElement('div');
-    bar.append(fill);
-    const value = document.createElement('b');
-    value.textContent = s.value;
-    row.append(label, bar, value);
-    stats.append(row);
-    fills.push([fill, s.value]);
-  }
-
-  card.classList.remove('show');
-  void card.offsetWidth;
-  card.classList.add('show');
-  drawFrame();
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    for (const [fill, v] of fills) fill.style.width = v + '%';
-  }));
-  card.scrollIntoView({ behavior: 'smooth', block: 'start' });
-
+function render(name, saju, card) {
+  DevConCard.render($('card'), { name, saju, card, year: YEAR });
   const save = $('save');
   save.classList.remove('hidden');
   save.disabled = true;
   story = DevConStory.prepare({
-    name, card: c, pill: 'Gemini API 핸즈온', foot: 'DevCon · Gemini API', logoSrc: 'assets/gdg-logo-color.svg',
+    name, saju, card, year: YEAR,
+    pill: 'Gemini API 핸즈온', foot: 'DevCon · Gemini API', logoSrc: 'assets/gdg-logo-color.svg',
   });
   story.finally(() => { save.disabled = false; }).catch(() => {});
 }

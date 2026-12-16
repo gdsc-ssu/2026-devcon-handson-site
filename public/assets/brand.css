@@ -131,6 +131,11 @@ input, select {
 }
 select { appearance: none; background: var(--black-02); }
 input::placeholder { color: rgb(240 240 240 / 0.4); }
+input:disabled { opacity: 0.4; }
+input[type='date'], input[type='time'] { color-scheme: dark; min-height: 52px; }
+.row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; }
+.check { display: flex; align-items: center; gap: 6px; padding-bottom: 15px; font-size: 14px; color: var(--muted); white-space: nowrap; cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); }
 input:focus, select:focus { border-color: var(--accent); }
 
 .card {
@@ -171,6 +176,12 @@ input:focus, select:focus { border-color: var(--accent); }
 .title { color: var(--accent-soft); font-size: 13px; font-weight: 500; margin-bottom: 2px; }
 .name { font-size: 26px; font-weight: 700; line-height: 1.15; letter-spacing: -0.3px; }
 .class { color: var(--muted); font-size: 14px; margin-top: 2px; }
+.pillars { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 22px; }
+.pillar { display: grid; justify-items: center; padding: 8px 0 7px; border-radius: 12px; background: rgb(240 240 240 / 0.06); }
+.pillar small { font-size: 11px; color: var(--muted); }
+.pillar b { font-family: 'Noto Serif KR', serif; font-size: 26px; font-weight: 700; line-height: 1.04; }
+.pillar.unknown b { color: rgb(240 240 240 / 0.25); }
+.wood { color: #5cdb6d; } .fire { color: #ff6b5c; } .earth { color: #ffd427; } .metal { color: #f0f0f0; } .water { color: #57caff; }
 .stats { position: relative; display: grid; gap: 11px; margin-bottom: 6px; }
 .stat { display: grid; grid-template-columns: 82px 1fr 30px; gap: 10px; align-items: center; font-size: 13px; }
 .stat span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

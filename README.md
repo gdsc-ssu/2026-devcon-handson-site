@@ -15,7 +15,7 @@ npx wrangler deploy
 
 `https://2026-devcon.gdgocsoongsil.com`으로 연결됩니다. 도메인은 `wrangler.jsonc`의 `routes`에서 바꿀 수 있습니다.
 
-배포 전에 `public/config.js`의 `creditUrl`을 채우세요.
+배포 전에 `public/config.js`의 `credits`(날짜별 크레딧 링크)를 확인하세요. `date`를 채우면 그날엔 해당 링크만 보여요.
 
 ## API 키 처리
 

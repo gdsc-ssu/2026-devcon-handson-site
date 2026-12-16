@@ -1,12 +1,22 @@
-const { creditUrl, repoUrl } = window.HANDSON ?? {};
+const { credits = [], repoUrl } = window.HANDSON ?? {};
 
-const credit = document.getElementById('credit-link');
-if (creditUrl) {
-  credit.href = creditUrl;
-} else {
-  credit.classList.add('hidden');
-  document.getElementById('credit-missing').classList.remove('hidden');
+// 오늘(한국 시간) 날짜가 지정된 링크가 있으면 그것만, 아니면 전부 보여 준다
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+const valid = credits.filter((c) => c.url);
+const todays = valid.filter((c) => c.date === today);
+const shown = todays.length ? todays : valid;
+
+const box = document.getElementById('credit-links');
+for (const c of shown) {
+  const a = document.createElement('a');
+  a.className = 'btn small';
+  a.href = c.url;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  a.textContent = shown.length > 1 ? `${c.label} 크레딧 등록하기 ↗` : '크레딧 등록하기 ↗';
+  box.append(a);
 }
+if (!shown.length) document.getElementById('credit-missing').classList.remove('hidden');
 
 const full = document.getElementById('full-link');
 if (repoUrl) {

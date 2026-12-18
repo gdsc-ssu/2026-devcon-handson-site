@@ -137,6 +137,26 @@ $('no-time').addEventListener('change', (e) => { $('time').disabled = e.target.c
 // bfcache 복원 시 키 입력값 제거
 window.addEventListener('pageshow', () => { $('key').value = ''; toggleProject(); });
 
+// 생년월일 칸: 숫자만 받고, 다 채우면 다음 칸으로 넘어간다
+const BIRTH_IDS = ['by', 'bm', 'bd'];
+BIRTH_IDS.forEach((id, i) => {
+  const el = document.getElementById(id);
+  el.addEventListener('input', () => {
+    el.value = el.value.replace(/\D/g, '');
+    const full = id === 'by' ? el.value.length === 4 : el.value.length === 2 || (id === 'bm' && +el.value > 1) || (id === 'bd' && +el.value > 3);
+    if (full && BIRTH_IDS[i + 1]) document.getElementById(BIRTH_IDS[i + 1]).focus();
+  });
+});
+// 입력한 생년월일을 검사해서 { y, m, d } 로 돌려준다
+function readBirth() {
+  const [y, m, d] = BIRTH_IDS.map((id) => +document.getElementById(id).value);
+  const thisYear = new Date().getFullYear();
+  if (!(y >= 1920 && y <= thisYear)) throw new Error(`태어난 해를 4자리로 넣어 주세요. (예: 1999)`);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (!m || !d || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) throw new Error(`${y}년 ${m || '?'}월 ${d || '?'}일은 없는 날짜예요. 월과 일을 확인해 주세요.`);
+  return { y, m, d };
+}
+
 function readInput() {
   const key = readKey();
   if (!/^[A-Za-z0-9._-]+$/.test(key)) throw new Error('API 키 칸에 키가 아닌 내용이 들어 있어요. AQ.로 시작하는 키를 다시 복사해 주세요.');
@@ -144,13 +164,11 @@ function readInput() {
   if (isPlatformKey(key) && !PROJECT_OK.test(project)) {
     throw new Error('프로젝트 ID를 넣어 주세요. 프로젝트 이름이 아니라 devcon-nickname-123456처럼 생긴 ID예요.');
   }
-  const m = $('birth').value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!m) throw new Error('생년월일을 넣어 주세요.');
+  const { y, m: mo, d } = readBirth();
   const noTime = $('no-time').checked;
   const time = $('time').value;
   if (!noTime && !/^\d{2}:\d{2}/.test(time)) throw new Error('태어난 시간을 넣거나 "몰라요"를 눌러 주세요.');
 
-  const [y, mo, d] = [+m[1], +m[2], +m[3]];
   const saju = Saju.calc(y, mo, d, noTime ? null : +time.slice(0, 2));
   const yp = Saju.yearPillar(YEAR);
   return {

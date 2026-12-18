@@ -121,7 +121,7 @@ summary { cursor: pointer; font-size: 15px; font-weight: 500; }
 details p { margin: 8px 0 2px; color: var(--muted); font-size: 14px; line-height: 1.6; }
 
 form { display: grid; gap: 10px; margin-bottom: 32px; }
-label.field { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.field { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
 input, select {
   font: inherit; font-size: 16px;
   padding: 14px 18px;
@@ -134,6 +134,9 @@ select { appearance: none; background: var(--black-02); }
 input::placeholder { color: rgb(240 240 240 / 0.4); }
 input:disabled { opacity: 0.4; }
 input[type='date'], input[type='time'] { color-scheme: dark; min-height: 52px; }
+.ymd { display: grid; grid-template-columns: 1.6fr auto 1fr auto 1fr auto; gap: 6px; align-items: center; }
+.ymd input { width: 100%; min-width: 0; padding: 14px 8px; text-align: center; }
+.ymd span { font-size: 14px; color: var(--muted); }
 .row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; }
 .check { display: flex; align-items: center; gap: 6px; padding-bottom: 15px; font-size: 14px; color: var(--muted); white-space: nowrap; cursor: pointer; }
 .check input { width: 18px; height: 18px; accent-color: var(--accent); }

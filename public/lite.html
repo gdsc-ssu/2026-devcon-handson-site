@@ -72,9 +72,13 @@
       </label>
       <p class="note safe">🔒 키는 이 브라우저에서 Google Gemini API로만 직접 전송되고, 어디에도 저장되지 않아요. 페이지를 닫으면 사라져요.</p>
       <input id="name" placeholder="이름 또는 닉네임" maxlength="30" required />
-      <label class="field">생년월일 (양력)
-        <input id="birth" type="date" min="1920-01-01" max="2026-12-31" required />
-      </label>
+      <div class="field">생년월일 (양력)
+        <div class="ymd">
+          <input id="by" inputmode="numeric" maxlength="4" placeholder="1999" aria-label="태어난 해" autocomplete="off" required /><span>년</span>
+          <input id="bm" inputmode="numeric" maxlength="2" placeholder="4" aria-label="태어난 달" autocomplete="off" required /><span>월</span>
+          <input id="bd" inputmode="numeric" maxlength="2" placeholder="17" aria-label="태어난 날" autocomplete="off" required /><span>일</span>
+        </div>
+      </div>
       <div class="row">
         <label class="field">태어난 시간
           <input id="time" type="time" value="12:00" />

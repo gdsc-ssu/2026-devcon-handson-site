@@ -10,10 +10,17 @@ const box = document.getElementById('credit-links');
 for (const c of shown) {
   const a = document.createElement('a');
   a.className = 'btn small';
-  a.href = c.url;
-  a.target = '_blank';
-  a.rel = 'noopener';
-  a.textContent = shown.length > 1 ? `${c.label} 크레딧 등록하기 ↗` : '크레딧 등록하기 ↗';
+  const label = shown.length > 1 ? `${c.label} 크레딧` : '크레딧';
+  if (c.closed) {
+    a.classList.add('closed');
+    a.setAttribute('aria-disabled', 'true');
+    a.textContent = `${label} 마감`;
+  } else {
+    a.href = c.url;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = `${label} 등록하기 ↗`;
+  }
   box.append(a);
 }
 if (!shown.length) document.getElementById('credit-missing').classList.remove('hidden');
